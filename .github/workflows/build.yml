@@ -1,0 +1,50 @@
+
+name: Build Academy Course Registration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Add .NET Framework 4.6.1 reference package
+        shell: pwsh
+        run: |
+          $project = ".\CourseStudentRegistration\CourseStudentRegistration.csproj"
+          [xml]$xml = Get-Content $project
+
+          $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+          $ns.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
+
+          $itemGroup = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI)
+          $package = $xml.CreateElement("PackageReference", $xml.DocumentElement.NamespaceURI)
+          $package.SetAttribute("Include", "Microsoft.NETFramework.ReferenceAssemblies")
+          $package.SetAttribute("Version", "1.0.3")
+          $package.SetAttribute("PrivateAssets", "All")
+
+          $itemGroup.AppendChild($package) | Out-Null
+          $xml.Project.AppendChild($itemGroup) | Out-Null
+          $xml.Save((Resolve-Path $project))
+
+      - name: Restore packages
+        run: msbuild CourseStudentRegistration.sln /t:Restore
+
+      - name: Build Release
+        run: msbuild CourseStudentRegistration.sln /p:Configuration=Release /p:Platform="Any CPU" /m
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Academy-Course-Registration
+          path: CourseStudentRegistration/bin/Release/
+          if-no-files-found: error
